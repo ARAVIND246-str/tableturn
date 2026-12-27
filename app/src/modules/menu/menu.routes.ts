@@ -51,13 +51,15 @@ router.post("/", async (req, res) => {
     nameHindi,
     remark,
     isFree = false,
-    isAddon = false
-} = req.body ?? {};
+    isAddon = false,
+    isMrpItem = false
+    } = req.body ?? {};
         if (
         (nameHindi != null && typeof nameHindi !== "string") ||
         (remark != null && typeof remark !== "string") ||
         typeof isFree !== "boolean" ||
-        typeof isAddon !== "boolean"
+        typeof isAddon !== "boolean" ||
+        typeof isMrpItem !== "boolean"
     ) {
         res.status(400).json({
             status: "error",
@@ -93,6 +95,15 @@ router.post("/", async (req, res) => {
             return;
         }
 
+        // Validate MRP item configuration
+        if (isMrpItem && (mrp <= 0 || isFree)) {
+            res.status(400).json({
+                status: "error",
+                message: "MRP items must have a positive MRP and cannot be free"
+            });
+            return;
+        }
+
         const menuItem = await prisma.menuItem.create({
         data: {
         companyId: 1,
@@ -105,6 +116,7 @@ router.post("/", async (req, res) => {
         remark: remark?.trim() || null,
         isFree,
         isAddon,
+        isMrpItem,
         isActive: true
     }
 });
@@ -165,6 +177,47 @@ router.patch("/:id", async (req, res) => {
             });
             return;
         }
+
+        const item = await prisma.menuItem.findFirst({
+    where: {
+        id,
+        companyId: 1,
+        isActive: true
+    },
+    include: {
+        prices: true
+    }
+});
+
+if (!item) {
+    res.status(404).json({
+        status: "error",
+        message: "Menu item not found"
+    });
+    return;
+}
+
+if (item.isMrpItem) {
+    if (mrp <= 0) {
+        res.status(400).json({
+            status: "error",
+            message: "MRP must be greater than zero"
+        });
+        return;
+    }
+
+    const hasConflictingPrice = item.prices.some(
+        rate => !rate.price.equals(mrp)
+    );
+
+    if (hasConflictingPrice) {
+        res.status(400).json({
+            status: "error",
+            message: "New MRP conflicts with existing selling prices"
+        });
+        return;
+    }
+}
 
         const result = await prisma.menuItem.updateMany({
             where: {
@@ -343,6 +396,24 @@ router.post("/:id/prices", async (req, res) => {
             });
             return;
         }
+        // Enforce MRP pricing for packaged items
+if (item.isMrpItem) {
+    if (item.mrp === null) {
+        res.status(400).json({
+            status: "error",
+            message: "MRP is required for MRP items"
+        });
+        return;
+    }
+
+    if (!item.mrp.equals(price)) {
+        res.status(400).json({
+            status: "error",
+            message: "Selling price must equal MRP"
+        });
+        return;
+    }
+}
 
         const pricingKey = {
             companyId: 1,
@@ -425,7 +496,37 @@ router.get("/:id/calculate-price", async (req, res) => {
             return;
         }
 
+        // MRP items must be charged at their configured MRP
+if (item.isMrpItem) {
+    if (item.mrp === null || item.mrp.lte(0) || item.isFree) {
+        res.status(400).json({
+            status: "error",
+            message: "Invalid MRP item configuration"
+        });
+        return;
+    }
+
+    const mrpPrice = Number(item.mrp);
+
+    res.status(200).json({
+        status: "success",
+        data: {
+            menuItemId: id,
+            name: item.name,
+            outlet,
+            seatingArea,
+            portion,
+            basePrice: mrpPrice,
+            surcharge: 0,
+            finalPrice: mrpPrice
+        }
+    });
+
+    return;
+}
+
         const appliesSurcharge =
+            !item.isMrpItem &&
             outlet === "murthal" &&
             seatingArea === "ac" &&
             item.category.trim().toLowerCase() === "curry";

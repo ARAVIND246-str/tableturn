@@ -24,6 +24,7 @@ model MenuItem {
   station   String
   remark    String?
   mrp       Decimal? @db.Decimal(10, 2)
+  isMrpItem Boolean  @default(false)
   isFree    Boolean  @default(false)
   isAddon   Boolean  @default(false)
   isActive  Boolean  @default(true)
