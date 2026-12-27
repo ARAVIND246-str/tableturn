@@ -23,6 +23,8 @@ model MenuItem {
   category  String
   station   String
   remark    String?
+  timeSlots String[] @default([])
+  choices   String[] @default([])
   mrp       Decimal? @db.Decimal(10, 2)
   isMrpItem Boolean  @default(false)
   isFree    Boolean  @default(false)

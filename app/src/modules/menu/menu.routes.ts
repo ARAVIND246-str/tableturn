@@ -50,6 +50,8 @@ router.post("/", async (req, res) => {
     mrp,
     nameHindi,
     remark,
+    timeSlots = [],
+    choices = [],
     isFree = false,
     isAddon = false,
     isMrpItem = false
@@ -59,7 +61,17 @@ router.post("/", async (req, res) => {
         (remark != null && typeof remark !== "string") ||
         typeof isFree !== "boolean" ||
         typeof isAddon !== "boolean" ||
-        typeof isMrpItem !== "boolean"
+        typeof isMrpItem !== "boolean" ||
+        !Array.isArray(timeSlots) ||
+        !timeSlots.every(
+            (slot: unknown) =>
+                typeof slot === "string" && slot.trim().length > 0
+        ) ||
+        !Array.isArray(choices) ||
+        !choices.every(
+            (choice: unknown) =>
+                typeof choice === "string" && choice.trim().length > 0
+)
     ) {
         res.status(400).json({
             status: "error",
@@ -114,6 +126,8 @@ router.post("/", async (req, res) => {
         mrp,
         nameHindi: nameHindi?.trim() || null,
         remark: remark?.trim() || null,
+        timeSlots: timeSlots.map((slot: string) => slot.trim()),
+        choices: choices.map((choice: string) => choice.trim()),
         isFree,
         isAddon,
         isMrpItem,
