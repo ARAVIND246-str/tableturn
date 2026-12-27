@@ -381,4 +381,106 @@ router.post("/:id/prices", async (req, res) => {
     }
 });
 
+// Calculate final menu price
+router.get("/:id/calculate-price", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+
+        const outlet = String(req.query.outlet ?? "")
+            .trim().toLowerCase();
+
+        const seatingArea = String(req.query.seatingArea ?? "")
+            .trim().toLowerCase();
+
+        const portion = String(req.query.portion ?? "")
+            .trim().toLowerCase();
+
+        if (
+            !Number.isSafeInteger(id) ||
+            id <= 0 ||
+            !outlet ||
+            !seatingArea ||
+            !portion
+        ) {
+            res.status(400).json({
+                status: "error",
+                message: "Invalid pricing request"
+            });
+            return;
+        }
+
+        const item = await prisma.menuItem.findFirst({
+            where: {
+                id,
+                companyId: 1,
+                isActive: true
+            }
+        });
+
+        if (!item) {
+            res.status(404).json({
+                status: "error",
+                message: "Menu item not found"
+            });
+            return;
+        }
+
+        const appliesSurcharge =
+            outlet === "murthal" &&
+            seatingArea === "ac" &&
+            item.category.trim().toLowerCase() === "curry";
+
+        const rate = await prisma.menuPrice.findFirst({
+            where: {
+                companyId: 1,
+                menuItemId: id,
+                outlet,
+                seatingArea: appliesSurcharge
+                    ? "non-ac"
+                    : seatingArea,
+                portion
+            }
+        });
+
+        if (!rate && !item.isFree) {
+            res.status(404).json({
+                status: "error",
+                message: "Menu price not configured"
+            });
+            return;
+        }
+
+        const basePrice = item.isFree
+            ? 0
+            : Number(rate!.price);
+
+        const surcharge =
+            appliesSurcharge && !item.isFree ? 10 : 0;
+
+        const finalPrice = basePrice + surcharge;
+
+        res.status(200).json({
+            status: "success",
+            data: {
+                menuItemId: id,
+                name: item.name,
+                outlet,
+                seatingArea,
+                portion,
+                basePrice,
+                surcharge,
+                finalPrice
+            }
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            status: "error",
+            message: "Failed to calculate menu price"
+        });
+    }
+});
+
 export default router;
