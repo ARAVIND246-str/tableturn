@@ -247,4 +247,138 @@ router.delete("/:id", async (req, res) => {
     }
 });
 
+// Get prices for a menu item
+router.get("/:id/prices", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
+            res.status(400).json({
+                status: "error",
+                message: "Invalid menu item ID"
+            });
+            return;
+        }
+
+        const item = await prisma.menuItem.findFirst({
+            where: {
+                id,
+                companyId: 1,
+                isActive: true
+            },
+            include: {
+                prices: true
+            }
+        });
+
+        if (!item) {
+            res.status(404).json({
+                status: "error",
+                message: "Menu item not found"
+            });
+            return;
+        }
+
+        res.status(200).json({
+            status: "success",
+            data: item.prices
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({
+            status: "error",
+            message: "Failed to fetch prices"
+        });
+    }
+});
+
+// Create or update a menu price
+router.post("/:id/prices", async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        const {
+            outlet,
+            seatingArea,
+            portion,
+            price
+        } = req.body ?? {};
+
+        if (
+            !Number.isSafeInteger(id) ||
+            id <= 0 ||
+            typeof outlet !== "string" ||
+            !outlet.trim() ||
+            typeof seatingArea !== "string" ||
+            !seatingArea.trim() ||
+            typeof portion !== "string" ||
+            !portion.trim() ||
+            typeof price !== "number" ||
+            !Number.isFinite(price) ||
+            price < 0 ||
+            price > 99999999.99 ||
+            Math.abs(
+                price * 100 - Math.round(price * 100)
+            ) > 0.000001
+        ) {
+            res.status(400).json({
+                status: "error",
+                message: "Invalid pricing details"
+            });
+            return;
+        }
+
+        const item = await prisma.menuItem.findFirst({
+            where: {
+                id,
+                companyId: 1,
+                isActive: true
+            }
+        });
+
+        if (!item) {
+            res.status(404).json({
+                status: "error",
+                message: "Menu item not found"
+            });
+            return;
+        }
+
+        const pricingKey = {
+            companyId: 1,
+            menuItemId: id,
+            outlet: outlet.trim().toLowerCase(),
+            seatingArea: seatingArea.trim().toLowerCase(),
+            portion: portion.trim().toLowerCase()
+        };
+
+        const menuPrice = await prisma.menuPrice.upsert({
+            where: {
+                companyId_menuItemId_outlet_seatingArea_portion:
+                    pricingKey
+            },
+            update: {
+                price
+            },
+            create: {
+                ...pricingKey,
+                price
+            }
+        });
+
+        res.status(200).json({
+            status: "success",
+            message: "Menu price saved successfully",
+            data: menuPrice
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({
+            status: "error",
+            message: "Failed to save menu price"
+        });
+    }
+});
+
 export default router;

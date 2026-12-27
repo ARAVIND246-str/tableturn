@@ -29,6 +29,24 @@ model MenuItem {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  prices MenuPrice[]
 
+  @@unique([companyId, id])
   @@unique([companyId, code])
+}
+
+model MenuPrice {
+  id          Int      @id @default(autoincrement())
+  companyId   Int
+  menuItemId  Int
+  outlet      String
+  seatingArea String
+  portion     String
+  price       Decimal  @db.Decimal(10, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  menuItem MenuItem @relation(fields: [companyId, menuItemId], references: [companyId, id])
+
+  @@unique([companyId, menuItemId, outlet, seatingArea, portion])
 }
