@@ -3,7 +3,8 @@ import prisma from "../../prisma";
 
 const router = Router();
 
-// Health check
+//Health Check
+
 router.get("/health", (_req, res) => {
     res.status(200).json({
         status: "success",
@@ -168,7 +169,7 @@ router.post("/", async (req, res) => {
 router.patch("/:id", async (req, res) => {
     try {
         const id = Number(req.params.id);
-        const { mrp } = req.body ?? {};
+        const { mrp, timeSlots, choices } = req.body ?? {};
 
         if (!Number.isSafeInteger(id) || id <= 0) {
             res.status(400).json({
@@ -179,11 +180,28 @@ router.patch("/:id", async (req, res) => {
         }
 
         if (
-            typeof mrp !== "number" ||
-            !Number.isFinite(mrp) ||
-            mrp < 0 ||
-            mrp > 99999999.99 ||
-            Math.abs(mrp * 100 - Math.round(mrp * 100)) > 0.000001
+            mrp === undefined &&
+            timeSlots === undefined &&
+            choices === undefined
+        ) {
+            res.status(400).json({
+                status: "error",
+                message: "No fields provided for update"
+            });
+            return;
+        }
+
+        if (
+            mrp !== undefined &&
+            (
+                typeof mrp !== "number" ||
+                !Number.isFinite(mrp) ||
+                mrp < 0 ||
+                mrp > 99999999.99 ||
+                Math.abs(
+                    mrp * 100 - Math.round(mrp * 100)
+                ) > 0.000001
+            )
         ) {
             res.status(400).json({
                 status: "error",
@@ -192,55 +210,105 @@ router.patch("/:id", async (req, res) => {
             return;
         }
 
+        if (
+            timeSlots !== undefined &&
+            (
+                !Array.isArray(timeSlots) ||
+                !timeSlots.every(
+                    (slot: unknown) =>
+                        typeof slot === "string" &&
+                        slot.trim().length > 0
+                )
+            )
+        ) {
+            res.status(400).json({
+                status: "error",
+                message: "Invalid time slots"
+            });
+            return;
+        }
+
+        if (
+            choices !== undefined &&
+            (
+                !Array.isArray(choices) ||
+                !choices.every(
+                    (choice: unknown) =>
+                        typeof choice === "string" &&
+                        choice.trim().length > 0
+                )
+            )
+        ) {
+            res.status(400).json({
+                status: "error",
+                message: "Invalid choices"
+            });
+            return;
+        }
+
         const item = await prisma.menuItem.findFirst({
-    where: {
-        id,
-        companyId: 1,
-        isActive: true
-    },
-    include: {
-        prices: true
-    }
-});
-
-if (!item) {
-    res.status(404).json({
-        status: "error",
-        message: "Menu item not found"
-    });
-    return;
-}
-
-if (item.isMrpItem) {
-    if (mrp <= 0) {
-        res.status(400).json({
-            status: "error",
-            message: "MRP must be greater than zero"
+            where: {
+                id,
+                companyId: 1,
+                isActive: true
+            },
+            include: {
+                prices: true
+            }
         });
-        return;
-    }
 
-    const hasConflictingPrice = item.prices.some(
-        rate => !rate.price.equals(mrp)
-    );
+        if (!item) {
+            res.status(404).json({
+                status: "error",
+                message: "Menu item not found"
+            });
+            return;
+        }
 
-    if (hasConflictingPrice) {
-        res.status(400).json({
-            status: "error",
-            message: "New MRP conflicts with existing selling prices"
-        });
-        return;
-    }
-}
+        if (mrp !== undefined && item.isMrpItem) {
+            if (mrp <= 0) {
+                res.status(400).json({
+                    status: "error",
+                    message: "MRP must be greater than zero"
+                });
+                return;
+            }
+
+            const hasConflictingPrice = item.prices.some(
+                rate => !rate.price.equals(mrp)
+            );
+
+            if (hasConflictingPrice) {
+                res.status(400).json({
+                    status: "error",
+                    message: "New MRP conflicts with existing selling prices"
+                });
+                return;
+            }
+        }
 
         const result = await prisma.menuItem.updateMany({
             where: {
-                id: id,
+                id,
                 companyId: 1,
                 isActive: true
             },
             data: {
-                mrp: mrp
+                ...(mrp !== undefined ? { mrp } : {}),
+                ...(timeSlots !== undefined
+                    ? {
+                        timeSlots: timeSlots.map(
+                            (slot: string) => slot.trim()
+                        )
+                    }
+                    : {}),
+                ...(choices !== undefined
+                    ? {
+                        choices: choices.map(
+                            (choice: string) => choice.trim()
+                        )
+                    }
+                    : {})
             }
         });
 
@@ -266,6 +334,7 @@ if (item.isMrpItem) {
         });
     }
 });
+
 
 // Deactivate a menu item
 router.delete("/:id", async (req, res) => {
