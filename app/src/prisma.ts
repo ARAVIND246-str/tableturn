@@ -1,6 +1,5 @@
-import "dotenv/config";
-import { PrismaClient } from "./generated/prisma/client";
+import service from "./service.mjs";
 
-const prisma = new PrismaClient();
+const { db } = service.load();
 
-export default prisma;
+export default db.client;

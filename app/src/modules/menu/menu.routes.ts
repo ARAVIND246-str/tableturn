@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { BigNumber } from "@prisma/orm-postgres/runtime";
 import prisma from "../../prisma";
 
 const router = Router();
@@ -15,15 +16,10 @@ router.get("/health", (_req, res) => {
 // Get menu items - local development
 router.get("/", async (_req, res) => {
     try {
-        const menuItems = await prisma.menuItem.findMany({
-            where: {
-                companyId: 1,
-                isActive: true
-            },
-            orderBy: {
-                name: "asc"
-            }
-        });
+        const menuItems = await prisma.orm.public.MenuItem
+            .where({ companyId: 1, isActive: true })
+            .orderBy((item) => item.name.asc())
+            .all();
 
         res.status(200).json({
             status: "success",
@@ -117,14 +113,13 @@ router.post("/", async (req, res) => {
             return;
         }
 
-        const menuItem = await prisma.menuItem.create({
-        data: {
+        const menuItem = await prisma.orm.public.MenuItem.create({
         companyId: 1,
         code: code.trim(),
         name: name.trim(),
         category: category.trim(),
         station: station.trim(),
-        mrp,
+        mrp: new BigNumber(mrp),
         nameHindi: nameHindi?.trim() || null,
         remark: remark?.trim() || null,
         timeSlots: timeSlots.map((slot: string) => slot.trim()),
@@ -133,7 +128,6 @@ router.post("/", async (req, res) => {
         isAddon,
         isMrpItem,
         isActive: true
-    }
 });
 
         res.status(201).json({
@@ -146,8 +140,8 @@ router.post("/", async (req, res) => {
         if (
             typeof error === "object" &&
             error !== null &&
-            "code" in error &&
-            error.code === "P2002"
+            "sqlState" in error &&
+            error.sqlState === "23505"
         ) {
             res.status(409).json({
                 status: "error",
@@ -246,16 +240,10 @@ router.patch("/:id", async (req, res) => {
             return;
         }
 
-        const item = await prisma.menuItem.findFirst({
-            where: {
-                id,
-                companyId: 1,
-                isActive: true
-            },
-            include: {
-                prices: true
-            }
-        });
+        const item = await prisma.orm.public.MenuItem
+            .where({ id, companyId: 1, isActive: true })
+            .include("prices")
+            .first();
 
         if (!item) {
             res.status(404).json({
@@ -275,7 +263,7 @@ router.patch("/:id", async (req, res) => {
             }
 
             const hasConflictingPrice = item.prices.some(
-                rate => !rate.price.equals(mrp)
+                rate => !rate.price.eq(mrp)
             );
 
             if (hasConflictingPrice) {
@@ -287,14 +275,10 @@ router.patch("/:id", async (req, res) => {
             }
         }
 
-        const result = await prisma.menuItem.updateMany({
-            where: {
-                id,
-                companyId: 1,
-                isActive: true
-            },
-            data: {
-                ...(mrp !== undefined ? { mrp } : {}),
+        const result = await prisma.orm.public.MenuItem
+            .where({ id, companyId: 1, isActive: true })
+            .updateAndCount({
+                ...(mrp !== undefined ? { mrp: new BigNumber(mrp) } : {}),
                 ...(timeSlots !== undefined
                     ? {
                         timeSlots: timeSlots.map(
@@ -309,10 +293,9 @@ router.patch("/:id", async (req, res) => {
                         )
                     }
                     : {})
-            }
-        });
+            });
 
-        if (result.count === 0) {
+        if (result === 0) {
             res.status(404).json({
                 status: "error",
                 message: "Menu item not found"
@@ -349,18 +332,11 @@ router.delete("/:id", async (req, res) => {
             return;
         }
 
-        const result = await prisma.menuItem.updateMany({
-            where: {
-                id: id,
-                companyId: 1,
-                isActive: true
-            },
-            data: {
-                isActive: false
-            }
-        });
+        const result = await prisma.orm.public.MenuItem
+            .where({ id, companyId: 1, isActive: true })
+            .updateAndCount({ isActive: false });
 
-        if (result.count === 0) {
+        if (result === 0) {
             res.status(404).json({
                 status: "error",
                 message: "Active menu item not found"
@@ -396,16 +372,10 @@ router.get("/:id/prices", async (req, res) => {
             return;
         }
 
-        const item = await prisma.menuItem.findFirst({
-            where: {
-                id,
-                companyId: 1,
-                isActive: true
-            },
-            include: {
-                prices: true
-            }
-        });
+        const item = await prisma.orm.public.MenuItem
+            .where({ id, companyId: 1, isActive: true })
+            .include("prices")
+            .first();
 
         if (!item) {
             res.status(404).json({
@@ -464,13 +434,9 @@ router.post("/:id/prices", async (req, res) => {
             return;
         }
 
-        const item = await prisma.menuItem.findFirst({
-            where: {
-                id,
-                companyId: 1,
-                isActive: true
-            }
-        });
+        const item = await prisma.orm.public.MenuItem
+            .where({ id, companyId: 1, isActive: true })
+            .first();
 
         if (!item) {
             res.status(404).json({
@@ -489,7 +455,7 @@ if (item.isMrpItem) {
         return;
     }
 
-    if (!item.mrp.equals(price)) {
+    if (!item.mrp.eq(price)) {
         res.status(400).json({
             status: "error",
             message: "Selling price must equal MRP"
@@ -506,18 +472,21 @@ if (item.isMrpItem) {
             portion: portion.trim().toLowerCase()
         };
 
-        const menuPrice = await prisma.menuPrice.upsert({
-            where: {
-                companyId_menuItemId_outlet_seatingArea_portion:
-                    pricingKey
-            },
-            update: {
-                price
-            },
+        const menuPrice = await prisma.orm.public.MenuPrice.upsert({
             create: {
                 ...pricingKey,
-                price
-            }
+                price: new BigNumber(price)
+            },
+            update: {
+                price: new BigNumber(price)
+            },
+            conflictOn: [
+                "companyId",
+                "menuItemId",
+                "outlet",
+                "seatingArea",
+                "portion"
+            ]
         });
 
         res.status(200).json({
@@ -563,13 +532,9 @@ router.get("/:id/calculate-price", async (req, res) => {
             return;
         }
 
-        const item = await prisma.menuItem.findFirst({
-            where: {
-                id,
-                companyId: 1,
-                isActive: true
-            }
-        });
+        const item = await prisma.orm.public.MenuItem
+            .where({ id, companyId: 1, isActive: true })
+            .first();
 
         if (!item) {
             res.status(404).json({
@@ -589,7 +554,7 @@ if (item.isMrpItem) {
         return;
     }
 
-    const mrpPrice = Number(item.mrp);
+    const mrpPrice = item.mrp.toNumber();
 
     res.status(200).json({
         status: "success",
@@ -614,8 +579,8 @@ if (item.isMrpItem) {
             seatingArea === "ac" &&
             item.category.trim().toLowerCase() === "curry";
 
-        const rate = await prisma.menuPrice.findFirst({
-            where: {
+        const rate = await prisma.orm.public.MenuPrice
+            .where({
                 companyId: 1,
                 menuItemId: id,
                 outlet,
@@ -623,8 +588,8 @@ if (item.isMrpItem) {
                     ? "non-ac"
                     : seatingArea,
                 portion
-            }
-        });
+            })
+            .first();
 
         if (!rate && !item.isFree) {
             res.status(404).json({
@@ -636,7 +601,7 @@ if (item.isMrpItem) {
 
         const basePrice = item.isFree
             ? 0
-            : Number(rate!.price);
+            : rate!.price.toNumber();
 
         const surcharge =
             appliesSurcharge && !item.isFree ? 10 : 0;

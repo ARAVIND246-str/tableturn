@@ -75,7 +75,7 @@ async function main() {
     let hindiAvailable = 0;
     let hindiMissing = 0;
 
-    await prisma.$transaction(async (tx) => {
+    await prisma.transaction(async (tx) => {
         for (const row of rows) {
             const code = String(row.CODE ?? "")
                 .trim()
@@ -105,30 +105,25 @@ async function main() {
             if (nameHindi) {
                 hindiAvailable++;
 
-                await tx.menuItem.update({
-                    where: {
-                        companyId_code: {
-                            companyId,
-                            code
-                        }
-                    },
-                    data: {
+                await tx.orm.public.MenuItem
+                    .where({ companyId, code })
+                    .updateFirst({
                         nameHindi,
                         ...(englishName ? { name: englishName } : {}),
                         timeSlots,
                         choices
-                    }
-
-                });
+                    })
+                    .then((updated) => {
+                        if (!updated) {
+                            throw new Error("Menu item not found: " + code);
+                        }
+                    });
 
                 updated++;
             } else {
                 hindiMissing++;
             }
         }
-    }, {
-        maxWait: 10000,
-        timeout: 120000
     });
 
     console.log("\n=== MENU METADATA UPDATE ===");
@@ -145,5 +140,5 @@ main()
         process.exitCode = 1;
     })
     .finally(async () => {
-        await prisma.$disconnect();
+        await prisma.close();
     });

@@ -5,16 +5,31 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && tsc -p app && mkdir -p app/dist/prisma && cp app/src/prisma/contract.json app/dist/prisma/contract.json",
     "lint": "eslint .",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@prisma/composer": "0.47.0",
+    "@prisma/composer-prisma-cloud": "0.47.0",
+    "@prisma/orm-postgres": "8.0.1",
+    "@prisma/orm-framework": "8.0.1",
+    "@prisma/orm-family-sql": "8.0.1",
+    "@prisma/orm-target-postgres": "8.0.1",
+    "@prisma/orm-toolchain": "8.0.1",
+    "dotenv": "^18.0.10",
+    "effect": "4.2.0",
+    "express": "^5.1.0",
+    "pg": "^8.22.0",
+    "temporal-polyfill": "^1.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.20.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
@@ -22,6 +37,15 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
+    "prisma": "8.0.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0",
     "vite": "^8.4.3"
+  },
+  "overrides": {
+    "effect": "4.2.0",
+    "@effect/platform-bun": "4.2.0",
+    "@effect/platform-node": "4.2.0",
+    "@effect/platform-node-shared": "4.2.0"
   }
 }

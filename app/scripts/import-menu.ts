@@ -1,6 +1,10 @@
 import prisma from "../src/prisma";
+import { BigNumber } from "@prisma/orm-postgres/runtime";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
+
+const toDecimal = (value: number | null) =>
+    value === null ? null : new BigNumber(value);
 
 type MenuRow = Record<string, unknown>;
 
@@ -253,7 +257,7 @@ const outlets = [
 let importedItems = 0;
 let importedPrices = 0;
 
-await prisma.$transaction(async (tx) => {
+await prisma.transaction(async (tx) => {
     for (const row of validRows) {
 
         if (row.openPrice === null || row.acPrice === null) {
@@ -265,26 +269,21 @@ await prisma.$transaction(async (tx) => {
             category: row.category,
             station: row.station,
             remark: row.remark,
-            mrp: row.mrp,
+            mrp: toDecimal(row.mrp),
             isActive: row.isActive,
             isFree: row.isFree,
             isMrpItem: row.isMrpItem,
             isAddon: row.isAddon
         };
 
-        const item = await tx.menuItem.upsert({
-            where: {
-                companyId_code: {
-                    companyId,
-                    code: row.code
-                }
-            },
+        const item = await tx.orm.public.MenuItem.upsert({
             update: data,
             create: {
                 companyId,
                 code: row.code,
                 ...data
-            }
+            },
+            conflictOn: ["companyId", "code"]
         });
 
         const portion = /\bhalf\b/i.test(row.name)
@@ -322,27 +321,27 @@ await prisma.$transaction(async (tx) => {
                     portion
                 };
 
-                await tx.menuPrice.upsert({
-                    where: {
-                        companyId_menuItemId_outlet_seatingArea_portion:
-                            key
-                    },
-                    update: {
-                        price: rate.price
-                    },
+                await tx.orm.public.MenuPrice.upsert({
                     create: {
                         ...key,
-                        price: rate.price
-                    }
+                        price: new BigNumber(rate.price)
+                    },
+                    update: {
+                        price: new BigNumber(rate.price)
+                    },
+                    conflictOn: [
+                        "companyId",
+                        "menuItemId",
+                        "outlet",
+                        "seatingArea",
+                        "portion"
+                    ]
                 });
 
                 importedPrices++;
             }
         }
     }
-}, {
-    maxWait: 10000,
-    timeout: 120000
 });
 
 console.log("\n=== DATABASE IMPORT SUCCESS ===");
@@ -356,5 +355,5 @@ main()
         process.exitCode = 1;
     })
     .finally(async () => {
-        await prisma.$disconnect();
+        await prisma.close();
     })

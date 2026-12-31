@@ -1,5 +1,5 @@
-
 import express from "express";
+import service from "./service.mjs";
 import menuRoutes from "./modules/menu/menu.routes";
 
 const app = express();
@@ -7,7 +7,7 @@ const app = express();
 app.use(express.json());
 app.use("/api/v1/menu", menuRoutes);
 
-const PORT = Number(process.env.PORT) || 10000;
+const port = service.port();
 
 app.get("/", (_req, res) => {
   res.status(200).json({
@@ -24,7 +24,6 @@ app.get("/health", (_req, res) => {
   });
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`TableTurn API running on port ${PORT}`);
+app.listen(port, "0.0.0.0", () => {
+  console.log(`TableTurn API running on port ${port}`);
 });
-
