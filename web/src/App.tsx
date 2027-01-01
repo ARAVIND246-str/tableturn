@@ -1,3 +1,4 @@
+import KitchenScreen from './KitchenScreen'
 import { useEffect, useState } from 'react'
 import './App.css'
 
@@ -20,7 +21,7 @@ type MenuPrice = {
   price: string
 }
 
-function App() {
+function MenuManagement() {
   const [items, setItems] = useState<MenuItem[]>([])
   const [selected, setSelected] = useState<MenuItem | null>(null)
   const [prices, setPrices] = useState<MenuPrice[]>([])
@@ -161,6 +162,14 @@ function App() {
       </div>
     </main>
   )
+}
+
+function App() {
+  if (window.location.pathname === '/kitchen') {
+    return <KitchenScreen />
+  }
+
+  return <MenuManagement />
 }
 
 export default App
