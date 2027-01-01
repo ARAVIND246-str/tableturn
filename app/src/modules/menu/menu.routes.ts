@@ -1,3 +1,7 @@
+import {
+    calculateMenuPrice,
+    PricingError
+} from "./menu.pricing";
 import { Router } from "express";
 import prisma from "../../prisma";
 
@@ -543,8 +547,9 @@ router.get("/:id/calculate-price", async (req, res) => {
         const outlet = String(req.query.outlet ?? "")
             .trim().toLowerCase();
 
-        const seatingArea = String(req.query.seatingArea ?? "")
-            .trim().toLowerCase();
+        const seatingArea = String(
+            req.query.seatingArea ?? ""
+        ).trim().toLowerCase();
 
         const portion = String(req.query.portion ?? "")
             .trim().toLowerCase();
@@ -563,101 +568,37 @@ router.get("/:id/calculate-price", async (req, res) => {
             return;
         }
 
-        const item = await prisma.menuItem.findFirst({
-            where: {
-                id,
-                companyId: 1,
-                isActive: true
-            }
-        });
-
-        if (!item) {
-            res.status(404).json({
-                status: "error",
-                message: "Menu item not found"
-            });
-            return;
-        }
-
-        // MRP items must be charged at their configured MRP
-if (item.isMrpItem) {
-    if (item.mrp === null || item.mrp.lte(0) || item.isFree) {
-        res.status(400).json({
-            status: "error",
-            message: "Invalid MRP item configuration"
-        });
-        return;
-    }
-
-    const mrpPrice = Number(item.mrp);
-
-    res.status(200).json({
-        status: "success",
-        data: {
-            menuItemId: id,
-            name: item.name,
+        const pricing = await calculateMenuPrice(
+            prisma,
+            1,
+            id,
             outlet,
             seatingArea,
-            portion,
-            basePrice: mrpPrice,
-            surcharge: 0,
-            finalPrice: mrpPrice
-        }
-    });
+            portion
+        );
 
-    return;
-}
-
-        const appliesSurcharge =
-            !item.isMrpItem &&
-            outlet === "murthal" &&
-            seatingArea === "ac" &&
-            item.category.trim().toLowerCase() === "curry";
-
-        const rate = await prisma.menuPrice.findFirst({
-            where: {
-                companyId: 1,
-                menuItemId: id,
-                outlet,
-                seatingArea: appliesSurcharge
-                    ? "non-ac"
-                    : seatingArea,
-                portion
-            }
-        });
-
-        if (!rate && !item.isFree) {
-            res.status(404).json({
-                status: "error",
-                message: "Menu price not configured"
-            });
-            return;
-        }
-
-        const basePrice = item.isFree
-            ? 0
-            : Number(rate!.price);
-
-        const surcharge =
-            appliesSurcharge && !item.isFree ? 10 : 0;
-
-        const finalPrice = basePrice + surcharge;
-
-        res.status(200).json({
+        res.json({
             status: "success",
             data: {
                 menuItemId: id,
-                name: item.name,
+                name: pricing.name,
                 outlet,
                 seatingArea,
                 portion,
-                basePrice,
-                surcharge,
-                finalPrice
+                basePrice: Number(pricing.basePrice),
+                surcharge: Number(pricing.surcharge),
+                finalPrice: Number(pricing.finalPrice)
             }
         });
-
     } catch (error) {
+        if (error instanceof PricingError) {
+            res.status(error.statusCode).json({
+                status: "error",
+                message: error.message
+            });
+            return;
+        }
+
         console.error(error);
 
         res.status(500).json({
