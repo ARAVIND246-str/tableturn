@@ -1,15 +1,15 @@
-
 import express from "express";
 import { createServer } from "node:http";
 import menuRoutes from "./modules/menu/menu.routes";
-import { setupKitchenSocket }
-    from "./modules/kitchen/kitchen.socket";
+import orderRoutes from "./modules/orders/order.routes";
+import { setupKitchenSocket } from "./modules/kitchen/kitchen.socket";
 
 const app = express();
 const server = createServer(app);
 
 app.use(express.json());
 app.use("/api/v1/menu", menuRoutes);
+app.use("/api/v1/orders", orderRoutes);
 
 const PORT = Number(process.env.PORT) || 10000;
 
@@ -30,6 +30,12 @@ app.get("/health", (_req, res) => {
 
 setupKitchenSocket(server, app);
 
-server.listen(PORT, "0.0.0.0", () => {
-    console.log("TableTurn API running on port" + PORT);
-})
+const HOST =
+    process.env.ORDERING_DEMO === "true" &&
+    process.env.NODE_ENV !== "production"
+        ? "127.0.0.1"
+        : "0.0.0.0";
+
+server.listen(PORT, HOST, () => {
+    console.log("TableTurn API running on port " + PORT);
+});
