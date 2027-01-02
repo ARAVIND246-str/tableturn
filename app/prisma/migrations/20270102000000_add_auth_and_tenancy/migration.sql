@@ -6,7 +6,7 @@ CREATE TYPE "StationType" AS ENUM ('KITCHEN', 'BILLING', 'COUNTER', 'SERVICE');
 
 -- CreateTable
 CREATE TABLE "Company" (
-    "id" TEXT NOT NULL,
+    "id" SERIAL NOT NULL,
     "name" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -17,7 +17,7 @@ CREATE TABLE "Company" (
 -- CreateTable
 CREATE TABLE "Outlet" (
     "id" TEXT NOT NULL,
-    "companyId" TEXT NOT NULL,
+    "companyId" INTEGER NOT NULL,
     "name" TEXT NOT NULL,
     "address" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -39,7 +39,7 @@ CREATE TABLE "Station" (
 -- CreateTable
 CREATE TABLE "Staff" (
     "id" TEXT NOT NULL,
-    "companyId" TEXT NOT NULL,
+    "companyId" INTEGER NOT NULL,
     "outletId" TEXT,
     "name" TEXT NOT NULL,
     "email" TEXT NOT NULL,
@@ -50,6 +50,22 @@ CREATE TABLE "Staff" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Staff_pkey" PRIMARY KEY ("id")
+);
+
+-- Backfill placeholder companies for any pre-existing MenuItem or Order rows
+INSERT INTO "Company" ("id", "name", "updatedAt")
+SELECT DISTINCT "companyId", 'Company ' || "companyId"::text, CURRENT_TIMESTAMP
+FROM (
+    SELECT "companyId" FROM "MenuItem"
+    UNION
+    SELECT "companyId" FROM "Order"
+) AS existing_companies
+ON CONFLICT ("id") DO NOTHING;
+
+SELECT setval(
+    pg_get_serial_sequence('"Company"', 'id'),
+    COALESCE((SELECT MAX("id") FROM "Company"), 1),
+    EXISTS (SELECT 1 FROM "Company")
 );
 
 -- CreateIndex
@@ -67,6 +83,12 @@ CREATE UNIQUE INDEX "Staff_email_key" ON "Staff"("email");
 -- CreateIndex
 CREATE INDEX "Staff_companyId_outletId_idx" ON "Staff"("companyId", "outletId");
 
+-- CreateIndex
+CREATE INDEX "MenuItem_companyId_idx" ON "MenuItem"("companyId");
+
+-- CreateIndex
+CREATE INDEX "Order_companyId_idx" ON "Order"("companyId");
+
 -- AddForeignKey
 ALTER TABLE "Outlet" ADD CONSTRAINT "Outlet_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
@@ -78,3 +100,9 @@ ALTER TABLE "Staff" ADD CONSTRAINT "Staff_companyId_fkey" FOREIGN KEY ("companyI
 
 -- AddForeignKey
 ALTER TABLE "Staff" ADD CONSTRAINT "Staff_outletId_fkey" FOREIGN KEY ("outletId") REFERENCES "Outlet"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MenuItem" ADD CONSTRAINT "MenuItem_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Order" ADD CONSTRAINT "Order_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;

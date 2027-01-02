@@ -241,7 +241,15 @@ if (rejectedRows.length > 0) {
     throw new Error("Import blocked: rejected records exist");
 }
 
-const companyId = 1;
+const companyArg = process.argv
+    .find(arg => arg.startsWith("--company-id="))
+    ?.split("=")[1];
+const rawCompanyId = companyArg ?? process.env.COMPANY_ID ?? "1";
+const companyId = Number(rawCompanyId);
+
+if (!Number.isInteger(companyId) || companyId <= 0 || companyId > 2147483647) {
+    throw new Error("Invalid company ID: must be a positive integer");
+}
 
 const outlets = [
     "murthal",
