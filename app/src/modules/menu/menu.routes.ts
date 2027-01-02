@@ -2,10 +2,16 @@ import {
     calculateMenuPrice,
     PricingError
 } from "./menu.pricing";
-import { Router } from "express";
+import { Router, type Response } from "express";
 import prisma from "../../prisma";
+import { authenticateToken } from "../../middleware/auth.middleware";
+import { authorizeRoles } from "../../middleware/role.middleware";
 
 const router = Router();
+
+function getCompanyId(res: Response): number {
+    return res.locals.auth.companyId;
+}
 
 //Health Check
 
@@ -16,12 +22,16 @@ router.get("/health", (_req, res) => {
     });
 });
 
-// Get menu items - local development
+// Require authentication for all menu operations below
+router.use(authenticateToken);
+
+// Get menu items for the authenticated company
 router.get("/", async (_req, res) => {
     try {
+        const companyId = getCompanyId(res);
         const menuItems = await prisma.menuItem.findMany({
             where: {
-                companyId: 1,
+                companyId,
                 isActive: true
             },
             orderBy: {
@@ -45,8 +55,9 @@ router.get("/", async (_req, res) => {
 });
 
 // Create a new menu item
-router.post("/", async (req, res) => {
+router.post("/", authorizeRoles("COMPANY_ADMIN", "OUTLET_MANAGER"), async (req, res) => {
     try {
+        const companyId = getCompanyId(res);
         const {
     code,
     name,
@@ -123,7 +134,7 @@ router.post("/", async (req, res) => {
 
         const menuItem = await prisma.menuItem.create({
         data: {
-        companyId: 1,
+        companyId,
         code: code.trim(),
         name: name.trim(),
         category: category.trim(),
@@ -170,8 +181,9 @@ router.post("/", async (req, res) => {
 });
 
 // Update an existing menu item's price
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", authorizeRoles("COMPANY_ADMIN", "OUTLET_MANAGER"), async (req, res) => {
     try {
+        const companyId = getCompanyId(res);
         const id = Number(req.params.id);
         const { mrp, timeSlots, choices } = req.body ?? {};
 
@@ -253,7 +265,7 @@ router.patch("/:id", async (req, res) => {
         const item = await prisma.menuItem.findFirst({
             where: {
                 id,
-                companyId: 1,
+                companyId,
                 isActive: true
             },
             include: {
@@ -294,7 +306,7 @@ router.patch("/:id", async (req, res) => {
         const result = await prisma.menuItem.updateMany({
             where: {
                 id,
-                companyId: 1,
+                companyId,
                 isActive: true
             },
             data: {
@@ -341,8 +353,9 @@ router.patch("/:id", async (req, res) => {
 
 
 // Deactivate a menu item
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", authorizeRoles("COMPANY_ADMIN", "OUTLET_MANAGER"), async (req, res) => {
     try {
+        const companyId = getCompanyId(res);
         const id = Number(req.params.id);
 
         if (!Number.isSafeInteger(id) || id <= 0) {
@@ -356,7 +369,7 @@ router.delete("/:id", async (req, res) => {
         const result = await prisma.menuItem.updateMany({
             where: {
                 id: id,
-                companyId: 1,
+                companyId,
                 isActive: true
             },
             data: {
@@ -390,6 +403,7 @@ router.delete("/:id", async (req, res) => {
 // Get prices for a menu item
 router.get("/:id/prices", async (req, res) => {
     try {
+        const companyId = getCompanyId(res);
         const id = Number(req.params.id);
 
         if (!Number.isSafeInteger(id) || id <= 0) {
@@ -403,7 +417,7 @@ router.get("/:id/prices", async (req, res) => {
         const item = await prisma.menuItem.findFirst({
             where: {
                 id,
-                companyId: 1,
+                companyId,
                 isActive: true
             },
             include: {
@@ -434,8 +448,9 @@ router.get("/:id/prices", async (req, res) => {
 });
 
 // Create or update a menu price
-router.post("/:id/prices", async (req, res) => {
+router.post("/:id/prices", authorizeRoles("COMPANY_ADMIN", "OUTLET_MANAGER"), async (req, res) => {
     try {
+        const companyId = getCompanyId(res);
         const id = Number(req.params.id);
         const {
             outlet,
@@ -471,7 +486,7 @@ router.post("/:id/prices", async (req, res) => {
         const item = await prisma.menuItem.findFirst({
             where: {
                 id,
-                companyId: 1,
+                companyId,
                 isActive: true
             }
         });
@@ -484,26 +499,26 @@ router.post("/:id/prices", async (req, res) => {
             return;
         }
         // Enforce MRP pricing for packaged items
-if (item.isMrpItem) {
-    if (item.mrp === null) {
-        res.status(400).json({
-            status: "error",
-            message: "MRP is required for MRP items"
-        });
-        return;
-    }
+        if (item.isMrpItem) {
+            if (item.mrp === null) {
+                res.status(400).json({
+                    status: "error",
+                    message: "MRP is required for MRP items"
+                });
+                return;
+            }
 
-    if (!item.mrp.equals(price)) {
-        res.status(400).json({
-            status: "error",
-            message: "Selling price must equal MRP"
-        });
-        return;
-    }
-}
+            if (!item.mrp.equals(price)) {
+                res.status(400).json({
+                    status: "error",
+                    message: "Selling price must equal MRP"
+                });
+                return;
+            }
+        }
 
         const pricingKey = {
-            companyId: 1,
+            companyId,
             menuItemId: id,
             outlet: outlet.trim().toLowerCase(),
             seatingArea: seatingArea.trim().toLowerCase(),
@@ -542,17 +557,20 @@ if (item.isMrpItem) {
 // Calculate final menu price
 router.get("/:id/calculate-price", async (req, res) => {
     try {
+        const companyId = getCompanyId(res);
         const id = Number(req.params.id);
 
-        const outlet = String(req.query.outlet ?? "")
-            .trim().toLowerCase();
+        const outlet = typeof req.query.outlet === "string"
+            ? req.query.outlet.trim().toLowerCase()
+            : "";
 
-        const seatingArea = String(
-            req.query.seatingArea ?? ""
-        ).trim().toLowerCase();
+        const seatingArea = typeof req.query.seatingArea === "string"
+            ? req.query.seatingArea.trim().toLowerCase()
+            : "";
 
-        const portion = String(req.query.portion ?? "")
-            .trim().toLowerCase();
+        const portion = typeof req.query.portion === "string"
+            ? req.query.portion.trim().toLowerCase()
+            : "";
 
         if (
             !Number.isSafeInteger(id) ||
@@ -570,7 +588,7 @@ router.get("/:id/calculate-price", async (req, res) => {
 
         const pricing = await calculateMenuPrice(
             prisma,
-            1,
+            companyId,
             id,
             outlet,
             seatingArea,

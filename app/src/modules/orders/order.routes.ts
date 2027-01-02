@@ -11,23 +11,27 @@ import {
     calculateMenuPrice,
     PricingError
 } from "../menu/menu.pricing";
+import { authenticateToken } from "../../middleware/auth.middleware";
 
 const router = Router();
 
 function positiveInt(value: unknown): number | null {
-    if (
-        typeof value !== "number" &&
-        typeof value !== "string"
-    ) {
+    if (typeof value === "string") {
+        const trimmed = value.trim();
+        if (!/^\d+$/.test(trimmed)) {
+            return null;
+        }
+        value = Number(trimmed);
+    }
+
+    if (typeof value !== "number") {
         return null;
     }
 
-    const number = Number(value);
-
-    return Number.isInteger(number) &&
-        number > 0 &&
-        number <= 2147483647
-        ? number
+    return Number.isInteger(value) &&
+        value > 0 &&
+        value <= 2147483647
+        ? value
         : null;
 }
 
@@ -54,24 +58,15 @@ function handleError(error: unknown, res: Response) {
     });
 }
 
-// Company scope
+// Company scope via JWT authentication (or explicit local demo mode)
 router.use((req, res, next) => {
-    const authenticatedCompany = positiveInt(
-        res.locals.auth?.companyId
-    );
-
-    if (authenticatedCompany !== null) {
-        res.locals.companyId = authenticatedCompany;
-        next();
-        return;
-    }
-
     const isLocal =
         req.socket.remoteAddress === "127.0.0.1" ||
         req.socket.remoteAddress === "::1" ||
         req.socket.remoteAddress === "::ffff:127.0.0.1";
 
     if (
+        !req.headers.authorization &&
         process.env.ORDERING_DEMO === "true" &&
         process.env.NODE_ENV !== "production" &&
         isLocal
@@ -87,9 +82,21 @@ router.use((req, res, next) => {
         }
     }
 
-    res.status(401).json({
-        status: "error",
-        message: "Authenticated company required"
+    authenticateToken(req, res, () => {
+        const authenticatedCompany = positiveInt(
+            res.locals.auth?.companyId
+        );
+
+        if (authenticatedCompany === null) {
+            res.status(401).json({
+                status: "error",
+                message: "Authenticated company required"
+            });
+            return;
+        }
+
+        res.locals.companyId = authenticatedCompany;
+        next();
     });
 });
 
@@ -190,7 +197,7 @@ router.post("/", async (req, res) => {
                     seatingArea,
                     tableNumber:
                         typeof req.body.tableNumber === "string"
-                            ? req.body.tableNumber.trim()
+                            ? req.body.tableNumber.trim() || null
                             : null,
                     total
                 }

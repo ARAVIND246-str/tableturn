@@ -5,13 +5,86 @@
 // Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum StaffRole {
+  COMPANY_ADMIN
+  OUTLET_MANAGER
+  CAPTAIN
+  KITCHEN_STAFF
+  CASHIER
+}
+
+enum StationType {
+  KITCHEN
+  BILLING
+  COUNTER
+  SERVICE
+}
+
+model Company {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outlets   Outlet[]
+  staff     Staff[]
+  menuItems MenuItem[]
+  orders    Order[]
+}
+
+model Outlet {
+  id        String   @id @default(cuid())
+  companyId Int
+  name      String
+  address   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company  Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stations Station[]
+  staff    Staff[]
+
+  @@index([companyId])
+}
+
+model Station {
+  id       String      @id @default(cuid())
+  outletId String
+  name     String
+  type     StationType
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@unique([outletId, name])
+  @@index([outletId])
+}
+
+model Staff {
+  id           String    @id @default(cuid())
+  companyId    Int
+  outletId     String?
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         StaffRole
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  outlet  Outlet? @relation(fields: [outletId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, outletId])
 }
 
 model MenuItem {
@@ -32,11 +105,13 @@ model MenuItem {
   isActive   Boolean     @default(true)
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   prices     MenuPrice[]
   orderItems OrderItem[]
 
   @@unique([companyId, id])
   @@unique([companyId, code])
+  @@index([companyId])
 }
 
 model MenuPrice {
@@ -81,9 +156,11 @@ model Order {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
-  items OrderItem[]
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items   OrderItem[]
 
   @@unique([companyId, id])
+  @@index([companyId])
 }
 
 model OrderItem {

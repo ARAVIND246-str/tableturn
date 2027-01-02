@@ -1,11 +1,14 @@
-
 import express from "express";
+import authRoutes from "./routes/auth.routes";
+import outletRoutes from "./routes/outlet.routes";
 import menuRoutes from "./modules/menu/menu.routes";
 import orderRoutes from "./modules/orders/order.routes";
 
-const app = express();
+export const app = express();
 
 app.use(express.json());
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/outlets", outletRoutes);
 app.use("/api/v1/menu", menuRoutes);
 app.use("/api/v1/orders", orderRoutes);
 
@@ -27,12 +30,15 @@ app.get("/health", (_req, res) => {
 });
 
 const HOST =
-    process.env.ORDERING_DEMO === "true" &&
-    process.env.NODE_ENV !== "production"
-        ? "127.0.0.1"
-        : "0.0.0.0"
+  process.env.ORDERING_DEMO === "true" &&
+  process.env.NODE_ENV !== "production"
+    ? "127.0.0.1"
+    : "0.0.0.0";
 
-app.listen(PORT, HOST, () => {
-  console.log(`TableTurn API running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, HOST, () => {
+    console.log(`TableTurn API running on port ${PORT}`);
+  });
+}
 
+export default app;
